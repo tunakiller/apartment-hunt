@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apartment hunt</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef1f4;--card:#fff;--ink:#17212b;--mute:#5d6b78;--line:#cfd6dd;--go:#00693e}
+@media(prefers-color-scheme:dark){:root{--bg:#121a22;--card:#1b2530;--ink:#e8edf2;--mute:#9eacb9;--line:#34424f;--go:#4cc38a}}
+body{margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+h1{font-size:1.7rem;margin:.3rem 0 1rem}h2{font-size:1.1rem;margin:1.5rem 0 .5rem}
+input,textarea,button,select{font:inherit;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:.6rem;background:var(--card);color:var(--ink)}
+input:not([type=checkbox]),textarea{width:100%;margin:.25rem 0}
+button{cursor:pointer}.main{background:var(--go);border-color:var(--go);color:var(--card);font-weight:600}
+.row{display:flex;gap:.75rem;align-items:center;width:100%;text-align:left;margin:.4rem 0}
+.row img{width:4rem;height:4rem;object-fit:cover;border-radius:4px}
+.hero{width:100%;max-height:18rem;object-fit:cover;border-radius:8px}
+.q{border-bottom:1px solid var(--line);padding:.6rem 0}small{color:var(--mute)}a{color:var(--go)}
+</style></head><body><main id="app"></main>
+<script>
+const Q=["How is the water pressure? (Run the shower and flush)","What can you hear from inside with windows closed?","How loud is the street or subway at night and on weekends?","What were the last few years' rents and increases?","Is the unit rent stabilized?","Any mice, roaches or bed bugs? How often is pest control?","Who controls the heat, and any hot water outages?","Any leaks, mold or water damage?","How are repairs requested and how fast are they done?","Which utilities do I pay, and what do they usually cost?","What are all the upfront fees and the deposit?","How is package delivery and building security?","Does the phone get signal, and which internet providers serve the unit?"];
+let list=[],tab="To view",open=null;
+try{list=JSON.parse(localStorage.hunt||"[]")}catch(e){}
+const app=document.getElementById("app");
+function save(){try{localStorage.hunt=JSON.stringify(list)}catch(e){alert("Couldn't save. Browser storage may be full or blocked.")}}
+function el(tag,props={},...kids){const n=Object.assign(document.createElement(tag),props);n.append(...kids.filter(Boolean));return n}
+const btn=(t,f,c="")=>el("button",{textContent:t,onclick:f,className:c});
+function photo(file,done){if(!file)return;const img=new Image();img.onload=()=>{const s=Math.min(1,900/img.width),c=el("canvas",{width:img.width*s,height:img.height*s});c.getContext("2d").drawImage(img,0,0,c.width,c.height);done(c.toDataURL("image/jpeg",.7))};img.onerror=()=>alert("That image couldn't be read. Try a screenshot.");img.src=URL.createObjectURL(file)}
+function home(){
+ const link=el("input",{placeholder:"StreetEasy link",type:"url"}),addr=el("input",{placeholder:"Street address and borough"}),unit=el("input",{placeholder:"Unit"}),rent=el("input",{placeholder:"Monthly rent",inputMode:"numeric"}),pic=el("input",{type:"file",accept:"image/*"});
+ link.onchange=()=>{const m=link.value.match(/\/building\/([^/?#]+)(?:\/([^/?#]+))?/);if(!m)return;if(!addr.value)addr.value=m[1].replace(/[-_]/g," ");if(!unit.value&&m[2])unit.value=m[2].toUpperCase()};
+ const add=()=>{if(!addr.value.trim())return alert("Add the street address first.");const p={id:Date.now(),link:link.value,addr:addr.value,unit:unit.value,rent:rent.value,tab:"To view",a:{},notes:""};const go=d=>{p.img=d;list.unshift(p);save();tab="To view";render()};pic.files[0]?photo(pic.files[0],go):go()};
+ app.append(el("h1",{textContent:"Apartment hunt"}),link,addr,unit,rent,el("label",{},"First listing photo ",pic),btn("Add listing",add,"main"),
+ el("h2",{},...["To view","Viewed"].map(t=>btn(`${t} (${list.filter(p=>p.tab==t).length})`,()=>{tab=t;render()},t==tab?"main":""))));
+ const shown=list.filter(p=>p.tab==tab);
+ if(!shown.length)app.append(el("p",{textContent:tab=="Viewed"?"Nothing viewed yet. Open a listing and mark it viewed.":"Add your first listing above."}));
+ shown.forEach(p=>app.append(el("button",{className:"row",onclick:()=>{open=p.id;render()}},p.img&&el("img",{src:p.img,alt:""}),el("span",{},`${p.addr} ${p.unit}`,el("br"),el("small",{textContent:p.rent?"Rent: "+p.rent:""})))));
+}
+function detail(p){
+ app.append(btn("Back",()=>{open=null;render()}));
+ if(p.img)app.append(el("img",{src:p.img,className:"hero",alt:"Listing photo"}));
+ app.append(el("h1",{textContent:`${p.addr} ${p.unit}`}),el("p",{textContent:p.rent?"Rent: "+p.rent:""}));
+ if(/^https?:\/\//.test(p.link))app.append(el("a",{href:p.link,target:"_blank",rel:"noopener",textContent:"Open on StreetEasy"}));
+ app.append(el("p",{},"Change photo ",el("input",{type:"file",accept:"image/*",onchange:e=>photo(e.target.files[0],d=>{p.img=d;save();render()})})));
+ app.append(el("h2",{textContent:"Building checks"}));
+ if(p.checks)app.append(...p.checks.map(t=>el("div",{className:"q",textContent:t})));
+ const b=btn(p.checks?"Check again":"Check this building",async()=>{b.disabled=true;b.textContent="Checking…";try{p.checks=await check(p.addr);save()}catch(e){alert("Check failed: "+e.message)}render()},"main");app.append(b);
+ if(p.tab=="Viewed"){app.append(el("h2",{textContent:"Questions to check"}));
+  Q.forEach((q,i)=>{const a=p.a[i]||={};app.append(el("div",{className:"q"},el("label",{},el("input",{type:"checkbox",checked:!!a.d,onchange:e=>{a.d=e.target.checked;save()}})," "+q),el("input",{placeholder:"Answer",value:a.t||"",oninput:e=>{a.t=e.target.value;save()}})))});}
+ app.append(el("h2",{textContent:"Notes"}),el("textarea",{rows:4,value:p.notes,oninput:e=>{p.notes=e.target.value;save()}}),
+ btn(p.tab=="Viewed"?"Move back to To view":"Mark as viewed",()=>{p.tab=p.tab=="Viewed"?"To view":"Viewed";save();render()},"main")," ",
+ btn("Delete listing",()=>{if(confirm("Delete this listing?")){list=list.filter(x=>x!=p);open=null;save();render()}}));
+}
+async function get(url,params){const r=await fetch(url+"?"+new URLSearchParams(params));if(!r.ok)throw new Error("data service returned "+r.status);return r.json()}
+const clean=s=>String(s).replace(/'/g,"''");
+async function check(address){
+ const g=await get("https://geosearch.planninglabs.nyc/v2/search",{text:address,size:1});
+ const f=g.features&&g.features[0];
+ if(!f||!f.properties.housenumber)throw new Error("address not found. Add the house number and borough.");
+ const {housenumber:h,street:s,postalcode:z,label}=f.properties,[lon,lat]=f.geometry.coordinates;
+ const since=new Date(Date.now()-730*864e5).toISOString().slice(0,10),nyc="https://data.cityofnewyork.us/resource/";
+ const out=["Matched to: "+label+" (make sure this is right)"];
+ const tally=(rows,k)=>rows.map(r=>`${r[k]}: ${r.n}`).join(", ")||"none found";
+ const run=async(name,fn)=>{try{out.push(name+": "+await fn())}catch(e){out.push(name+": couldn't check")}};
+ await run("311 at this address, past 2 years",async()=>tally(await get(nyc+"erm2-nwe9.json",{$select:"complaint_type,count(*) as n",$where:`incident_address='${clean((h+" "+s).toUpperCase())}' AND incident_zip='${clean(z)}' AND created_date>'${since}'`,$group:"complaint_type",$order:"n DESC"}),"complaint_type"));
+ await run("Housing violations mentioning pests, past 2 years",async()=>{const r=await get(nyc+"wvxf-dwi5.json",{$select:"count(*) as n",$where:`housenumber='${clean(h)}' AND streetname='${clean(s.toUpperCase())}' AND zip='${clean(z)}' AND inspectiondate>'${since}' AND (upper(novdescription) like '%ROACH%' OR upper(novdescription) like '%MICE%' OR upper(novdescription) like '%BED%BUG%' OR upper(novdescription) like '%RATS%')`});return r[0].n});
+ await run("Noise complaints within about 500 ft, past year",async()=>{const y=new Date(Date.now()-365*864e5).toISOString().slice(0,10);const r=await get(nyc+"erm2-nwe9.json",{$select:"count(*) as n",$where:`within_circle(location,${lat},${lon},150) AND complaint_type like 'Noise%' AND created_date>'${y}'`});return r[0].n});
+ await run("Nearest subway",async()=>{const r=await get("https://data.ny.gov/resource/39hk-dx4f.json",{$limit:1000});const d=x=>Math.hypot((x.gtfs_latitude-lat)*364000,(x.gtfs_longitude-lon)*276000);const n=r.sort((a,b)=>d(a)-d(b))[0];return `${n.stop_name} (${n.daytime_routes}), about ${Math.round(d(n)/50)*50} ft, ${n.structure}`});
+ return out;
+}
+function render(){app.textContent="";const p=list.find(x=>x.id==open);p?detail(p):home();}
+render();
+</script></body></html>
